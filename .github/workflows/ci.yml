@@ -31,31 +31,41 @@ jobs:
         run: npm run build
       - run: docker build -t orderflow-web:ci services/web
   ai-ml:
-    if: ${{ hashFiles('ai-ml/requirements.txt') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r ai-ml/requirements.txt
-      - run: python -m compileall -q ai-ml/app
-      - run: docker build -t orderflow-ml:ci ai-ml
+      - run: |
+          if [ -f ai-ml/requirements.txt ]; then
+            pip install -r ai-ml/requirements.txt
+            python -m compileall -q ai-ml/app
+            docker build -t orderflow-ml:ci ai-ml
+          else
+            echo "AI/ML stage is introduced on the ai-ml-platform branch."
+          fi
   terraform:
-    if: ${{ hashFiles('terraform/*.tf') != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.10.5"
-      - run: terraform -chdir=terraform init -backend=false -input=false
-      - run: terraform -chdir=terraform validate
+      - run: |
+          if [ -f terraform/main.tf ]; then
+            terraform -chdir=terraform init -backend=false -input=false
+            terraform -chdir=terraform validate
+          else
+            echo "Terraform stage is introduced on the terraform-infra branch."
+          fi
   manifests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-kubectl@v4
-      - run: kubectl kustomize k8s/base
-      - if: ${{ hashFiles('k8s/production/kustomization.yaml') != '' }}
-        run: kubectl kustomize k8s/production
+      - run: |
+          kubectl kustomize k8s/base
+          if [ -f k8s/production/kustomization.yaml ]; then
+            kubectl kustomize k8s/production
+          fi
