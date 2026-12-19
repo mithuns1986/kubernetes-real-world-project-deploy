@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 type Order = { id:number; customer_name:string; item_name:string; quantity:number; amount:string; status:string; created_at:string };
-const API = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+const API = import.meta.env.VITE_API_BASE_URL || "";
 export default function App() {
  const [orders,setOrders]=useState<Order[]>([]); const [health,setHealth]=useState("checking"); const [error,setError]=useState(""); const [busy,setBusy]=useState(false);
  async function load(){try{const [rows,ready]=await Promise.all([fetch(`${API}/api/orders`).then(r=>{if(!r.ok)throw new Error("Orders API unavailable");return r.json()}),fetch(`${API}/health/ready`).then(r=>r.ok)]);setOrders(rows);setHealth(ready?"healthy":"degraded");setError("")}catch(e){setHealth("unavailable");setError(e instanceof Error?e.message:"Request failed")}}
