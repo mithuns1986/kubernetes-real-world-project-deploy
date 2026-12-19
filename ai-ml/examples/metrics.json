@@ -1,0 +1,4 @@
+{
+  "normal": {"cpu_pct": 42, "memory_pct": 56, "p95_latency_ms": 115, "error_rate_pct": 0.3},
+  "suspicious": {"cpu_pct": 99, "memory_pct": 96, "p95_latency_ms": 4200, "error_rate_pct": 18}
+}
