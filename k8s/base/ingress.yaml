@@ -34,6 +34,20 @@ spec:
                 name: orderflow-api
                 port:
                   number: 8000
+          - path: /health/ready
+            pathType: Exact
+            backend:
+              service:
+                name: orderflow-api
+                port:
+                  number: 8000
+          - path: /health/live
+            pathType: Exact
+            backend:
+              service:
+                name: orderflow-api
+                port:
+                  number: 8000
           - path: /health
             pathType: Prefix
             backend:
