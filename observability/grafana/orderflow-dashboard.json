@@ -1,0 +1,15 @@
+{
+  "annotations": {"list": []},
+  "editable": true,
+  "panels": [
+    {"type":"stat","title":"API request rate","gridPos":{"h":5,"w":6,"x":0,"y":0},"targets":[{"expr":"sum(rate(http_requests_total{handler=~\"/api/.*\"}[5m]))","legendFormat":"requests/sec"}]},
+    {"type":"timeseries","title":"API p95 latency","gridPos":{"h":8,"w":12,"x":6,"y":0},"targets":[{"expr":"histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{handler=~\"/api/.*\"}[5m])) by (le))","legendFormat":"p95"}]},
+    {"type":"timeseries","title":"API 5xx ratio","gridPos":{"h":8,"w":12,"x":0,"y":5},"targets":[{"expr":"sum(rate(http_requests_total{handler=~\"/api/.*\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_requests_total{handler=~\"/api/.*\"}[5m])),0.001)","legendFormat":"5xx ratio"}]},
+    {"type":"timeseries","title":"Pod CPU usage","gridPos":{"h":8,"w":12,"x":12,"y":8},"targets":[{"expr":"sum(rate(container_cpu_usage_seconds_total{namespace=\"orderflow\",container!=\"\"}[5m])) by (pod)","legendFormat":"{{pod}}"}]}
+  ],
+  "schemaVersion": 39,
+  "tags": ["orderflow","sre"],
+  "title": "OrderFlow SRE Overview",
+  "uid": "orderflow-sre",
+  "version": 1
+}

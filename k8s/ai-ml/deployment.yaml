@@ -1,0 +1,59 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orderflow-ml
+  namespace: orderflow
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orderflow-ml
+  template:
+    metadata:
+      labels:
+        app: orderflow-ml
+    spec:
+      containers:
+        - name: ml-api
+          image: YOUR_ACCOUNT_ID.dkr.ecr.YOUR_REGION.amazonaws.com/orderflow-ml:latest
+          ports:
+            - name: http
+              containerPort: 8100
+          readinessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 10001
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: orderflow-ml
+  namespace: orderflow
+  labels:
+    app: orderflow-ml
+spec:
+  selector:
+    app: orderflow-ml
+  ports:
+    - name: http
+      port: 8100
+      targetPort: http
+  type: ClusterIP
