@@ -21,8 +21,11 @@ def get_connection():
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
-app = FastAPI(title="OrderFlow API", version="1.1.0", description="Order management API with Prometheus instrumentation.", lifespan=lifespan)
+app = FastAPI(title="OrderFlow API", version="1.1.1", description="Order management API with Prometheus instrumentation.", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:8080").split(","), allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "OPTIONS"], allow_headers=["Content-Type"])
+@app.get("/health", tags=["health"])
+def health():
+    return {"status": "ok"}
 @app.get("/health/live", tags=["health"])
 def liveness():
     return {"status": "alive"}
@@ -58,7 +61,4 @@ def update_order_status(order_id: int, update: OrderStatusUpdate):
         return {"id":row[0],"status":row[1]}
     except HTTPException: raise
     except Exception: raise HTTPException(status_code=503, detail="Could not update order")
-
-# Exposes request count, latency histogram and in-progress requests.
-# Exclude health and metrics endpoints from the business-traffic SLI queries.
-Instrumentator(excluded_handlers=["/health/live", "/health/ready", "/metrics"]).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
+Instrumentator(excluded_handlers=["/health", "/health/live", "/health/ready", "/metrics"]).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)
