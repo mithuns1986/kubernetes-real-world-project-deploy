@@ -1,0 +1,6 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+# Apply k8s/base first, then this overlay for HPA, PDB and SLO alert rules.
+resources:
+  - hpa-pdb.yaml
+  - slo-burn-rules.yaml

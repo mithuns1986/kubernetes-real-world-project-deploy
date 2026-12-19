@@ -1,0 +1,49 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: orderflow-slo-burn
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: orderflow.slo
+      rules:
+        - alert: OrderFlowFastErrorBudgetBurn
+          expr: |
+            (
+              (
+                1 - (
+                  sum(rate(http_requests_total{handler=~"/api/.*",status!~"5.."}[5m]))
+                  /
+                  clamp_min(sum(rate(http_requests_total{handler=~"/api/.*"}[5m])), 0.001)
+                )
+              ) / 0.001 > 14.4
+            )
+            and
+            sum(rate(http_requests_total{handler=~"/api/.*"}[5m])) > 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: OrderFlow is burning its 30-day availability error budget rapidly
+            description: The short-window burn rate is above 14.4x. Check customer impact and follow the incident runbook.
+        - alert: OrderFlowSlowErrorBudgetBurn
+          expr: |
+            (
+              (
+                1 - (
+                  sum(rate(http_requests_total{handler=~"/api/.*",status!~"5.."}[30m]))
+                  /
+                  clamp_min(sum(rate(http_requests_total{handler=~"/api/.*"}[30m])), 0.001)
+                )
+              ) / 0.001 > 6
+            )
+            and
+            sum(rate(http_requests_total{handler=~"/api/.*"}[30m])) > 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: OrderFlow is burning its error budget above the sustained threshold
+            description: Review the SLI dashboard and prioritize reliability work.
