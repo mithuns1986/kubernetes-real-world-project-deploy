@@ -57,6 +57,8 @@ kind: Service
 metadata:
   name: orderflow-api
   namespace: orderflow
+  labels:
+    app: orderflow-api
 spec:
   selector:
     app: orderflow-api
