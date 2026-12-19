@@ -30,9 +30,32 @@ jobs:
       - working-directory: services/web
         run: npm run build
       - run: docker build -t orderflow-web:ci services/web
+  ai-ml:
+    if: ${{ hashFiles('ai-ml/requirements.txt') != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r ai-ml/requirements.txt
+      - run: python -m compileall -q ai-ml/app
+      - run: docker build -t orderflow-ml:ci ai-ml
+  terraform:
+    if: ${{ hashFiles('terraform/*.tf') != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.10.5"
+      - run: terraform -chdir=terraform init -backend=false -input=false
+      - run: terraform -chdir=terraform validate
   manifests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: azure/setup-kubectl@v4
       - run: kubectl kustomize k8s/base
+      - if: ${{ hashFiles('k8s/production/kustomization.yaml') != '' }}
+        run: kubectl kustomize k8s/production
