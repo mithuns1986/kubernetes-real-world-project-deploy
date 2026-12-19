@@ -20,8 +20,11 @@ def get_connection():
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
-app = FastAPI(title="OrderFlow API", version="1.0.0", description="Order management API for the OrderFlow cloud-native project.", lifespan=lifespan)
+app = FastAPI(title="OrderFlow API", version="1.0.1", description="Order management API for the OrderFlow cloud-native project.", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:8080").split(","), allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "OPTIONS"], allow_headers=["Content-Type"])
+@app.get("/health", tags=["health"])
+def health():
+    return {"status": "ok"}
 @app.get("/health/live", tags=["health"])
 def liveness():
     return {"status": "alive"}
