@@ -3,8 +3,9 @@ from contextlib import asynccontextmanager
 from decimal import Decimal
 from typing import Literal
 import psycopg
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://orderflow:local-only-change-me@localhost:5432/orderflow")
@@ -20,7 +21,7 @@ def get_connection():
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     yield
-app = FastAPI(title="OrderFlow API", version="1.0.0", description="Order management API for the OrderFlow cloud-native project.", lifespan=lifespan)
+app = FastAPI(title="OrderFlow API", version="1.1.0", description="Order management API with Prometheus instrumentation.", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=os.getenv("CORS_ORIGINS", "http://localhost:8080").split(","), allow_credentials=False, allow_methods=["GET", "POST", "PATCH", "OPTIONS"], allow_headers=["Content-Type"])
 @app.get("/health/live", tags=["health"])
 def liveness():
@@ -57,6 +58,7 @@ def update_order_status(order_id: int, update: OrderStatusUpdate):
         return {"id":row[0],"status":row[1]}
     except HTTPException: raise
     except Exception: raise HTTPException(status_code=503, detail="Could not update order")
-@app.get("/metrics", include_in_schema=False)
-def metrics():
-    return Response("# Prometheus instrumentation is added in production-sre branch\n", media_type="text/plain; version=0.0.4")
+
+# Exposes request count, latency histogram and in-progress requests.
+# Exclude health and metrics endpoints from the business-traffic SLI queries.
+Instrumentator(excluded_handlers=["/health/live", "/health/ready", "/metrics"]).instrument(app).expose(app, endpoint="/metrics", include_in_schema=False)

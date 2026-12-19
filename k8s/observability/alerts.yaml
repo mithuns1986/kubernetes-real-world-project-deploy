@@ -1,0 +1,34 @@
+# Requires Prometheus Operator.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: orderflow-alerts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: orderflow.availability
+      rules:
+        - alert: OrderFlowAPIUnavailable
+          expr: up{namespace="orderflow", service="orderflow-api"} == 0
+          for: 2m
+          labels:
+            severity: critical
+          annotations:
+            summary: OrderFlow API target is unavailable
+            runbook_url: https://github.com/mithuns1986/kubernetes-real-world-project-deploy/blob/production-sre/sre/incident-runbook.md
+        - alert: OrderFlowHigh5xxRate
+          expr: sum(rate(http_requests_total{handler=~"/api/.*",status=~"5.."}[5m])) / clamp_min(sum(rate(http_requests_total{handler=~"/api/.*"}[5m])), 0.001) > 0.01
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: OrderFlow API 5xx ratio is above 1% for 10 minutes
+        - alert: OrderFlowHighP95Latency
+          expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{handler=~"/api/.*"}[5m])) by (le)) > 0.5
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: OrderFlow API p95 latency exceeds 500ms
