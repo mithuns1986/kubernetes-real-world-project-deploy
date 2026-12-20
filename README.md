@@ -8,7 +8,7 @@ A hands-on, production-minded cloud-native order management platform built progr
 
 | Branch | Scope |
 |---|---|
-| `main` | React + FastAPI + PostgreSQL, Docker, Kubernetes manifests, EKS deployment guide |
+| `main` | React + FastAPI + PostgreSQL, Docker, Kubernetes manifests, local Prometheus instrumentation |
 | `terraform-infra` | Reusable Terraform for networking, EKS, RDS, IAM and supporting infrastructure |
 | `ai-ml-platform` | Metrics anomaly detection, capacity forecasting, alert enrichment and incident summaries |
 | `production-sre` | Prometheus, Grafana, OpenTelemetry, SLI/SLO/error budgets, load and chaos testing, backup/DR |
@@ -28,6 +28,10 @@ React web frontend ---- FastAPI REST API
 ```
 
 For local development, Docker Compose runs the frontend, API and PostgreSQL. On AWS, the frontend and API run on EKS; PostgreSQL is an independently managed RDS service and is never exposed publicly.
+
+## Local observability
+
+The local Compose stack includes a dedicated Prometheus service. API metrics are exposed at `http://localhost:8000/metrics`, and the Prometheus UI is available at `http://localhost:9091`. See [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) for metric definitions, PromQL examples and the learning walkthrough.
 
 ## Repository status
 
