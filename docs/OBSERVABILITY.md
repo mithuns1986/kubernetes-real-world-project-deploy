@@ -126,3 +126,41 @@ histogram_quantile(
 - The 300 ms query above measures latency among successful 201 responses. Availability and latency objectives are separate SLIs.
 - These are local learning metrics. Before production, add authentication/network restrictions for the metrics endpoint, alert rules, capacity limits, scrape health monitoring and tests for metric behavior.
 - This initial instrumentation measures API request and database operation latency. It does not yet measure Kafka publish/consume latency or consumer lag.
+
+
+## Grafana dashboard
+
+The Compose stack also runs a dedicated Grafana instance with a provisioned Prometheus data source and a prebuilt OrderFlow SRE dashboard.
+
+- Grafana UI: http://localhost:3001
+- Local username: admin
+- Local default password: orderflow-local-change-me
+- Prometheus data source URL from inside the Compose network: http://prometheus:9090
+- Dashboard: OrderFlow folder → OrderFlow — SRE Overview
+
+The host port is 3001 and the Prometheus host port is 9091 so this project does not collide with the separate StreamStore stack. Do not change the separate StreamStore containers to complete this lesson.
+
+For a local-only lab, the default password is convenient. Before exposing Grafana beyond localhost, set GRAFANA_ADMIN_USER and GRAFANA_ADMIN_PASSWORD in a local .env file, do not commit that file, and configure authentication, TLS and network access controls.
+
+## Dashboard panels: what to look for
+
+1. **API request rate** — how much HTTP traffic the service is receiving.
+2. **HTTP 5xx rate** — server-side errors per second. This is not an error percentage.
+3. **Orders created / sec** — successful business operations.
+4. **Order-create failures / sec** — valid order attempts that failed on the server.
+5. **API P95 / P99 latency** — tail latency for successful order creation requests.
+6. **Successful requests within 300 ms** — latency objective indicator among HTTP 201 responses, not availability.
+7. **Database P95 latency** — helps separate database delay from total API request delay.
+8. **Database operation errors** — database failure signal.
+
+### How to read it during a load test
+
+Run a controlled load test and watch the graphs:
+
+- If request rate rises while P95 and P99 remain stable, the API is handling the additional load at the observed latency.
+- If request rate rises and latency rises sharply, investigate API CPU, database time, connection handling and resource contention.
+- If 5xx rate or database errors rise, inspect API and PostgreSQL logs before increasing concurrency.
+- If no data appears, check that the Prometheus target is UP and that traffic has been sent since instrumentation was deployed.
+
+The initial dashboard covers traffic, errors and latency. Saturation is a separate signal and is not inferred from request metrics. We will add container CPU/memory and host metrics in a later lesson using a dedicated exporter.
+
