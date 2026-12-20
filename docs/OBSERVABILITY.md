@@ -164,3 +164,33 @@ Run a controlled load test and watch the graphs:
 
 The initial dashboard covers traffic, errors and latency. Saturation is a separate signal and is not inferred from request metrics. We will add container CPU/memory and host metrics in a later lesson using a dedicated exporter.
 
+
+
+## Availability SLI panel
+
+The dashboard includes an initial five-minute order API availability view. It treats HTTP 201 as a successful valid order creation and 5xx responses as server-side failures; 4xx client errors are excluded. This is a teaching SLI and should be reviewed against the API's real business contract before it is used as a production objective.
+
+~~~promql
+100 *
+sum(rate(http_requests_total{
+  route="/api/orders",
+  method="POST",
+  status_code="201"
+}[5m]))
+/
+(
+  sum(rate(http_requests_total{
+    route="/api/orders",
+    method="POST",
+    status_code="201"
+  }[5m]))
+  +
+  sum(rate(http_requests_total{
+    route="/api/orders",
+    method="POST",
+    status_code=~"5.."
+  }[5m]))
+)
+~~~
+
+The API request-rate panel excludes /health routes so container liveness/readiness probes do not inflate user traffic. The availability panel is a short five-minute operational view; a 30-day SLO should be evaluated using an appropriate long-window recording rule or durable query, not by reading this five-minute panel.
