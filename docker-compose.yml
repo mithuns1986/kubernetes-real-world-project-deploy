@@ -58,9 +58,28 @@ services:
         condition: service_healthy
     networks: [orderflow]
 
+  grafana:
+    image: grafana/grafana:13.4.0
+    container_name: orderflow-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-orderflow-local-change-me}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks: [orderflow]
+
 volumes:
   postgres_data:
   prometheus_data:
+  grafana_data:
 
 networks:
   orderflow:
