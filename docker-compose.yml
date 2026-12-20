@@ -2,22 +2,23 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-orderflow}
-      POSTGRES_USER: ${POSTGRES_USER:-orderflow}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only-change-me}
+      POSTGRES_DB: \${POSTGRES_DB:-orderflow}
+      POSTGRES_USER: \${POSTGRES_USER:-orderflow}
+      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:-local-only-change-me}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/001-init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-orderflow} -d ${POSTGRES_DB:-orderflow}"]
+      test: ["CMD-SHELL", "pg_isready -U \${POSTGRES_USER:-orderflow} -d \${POSTGRES_DB:-orderflow}"]
       interval: 5s
       timeout: 3s
       retries: 15
     networks: [orderflow]
+
   api:
     build: ./services/api
     environment:
-      DATABASE_URL: ${DATABASE_URL:-postgresql://orderflow:local-only-change-me@db:5432/orderflow}
+      DATABASE_URL: \${DATABASE_URL:-postgresql://orderflow:local-only-change-me@db:5432/orderflow}
       APP_ENV: local
     ports: ["8000:8000"]
     depends_on:
@@ -29,16 +30,38 @@ services:
       timeout: 3s
       retries: 5
     networks: [orderflow]
+
   web:
     build:
       context: ./services/web
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+        VITE_API_BASE_URL: \${VITE_API_BASE_URL:-http://localhost:8000}
     ports: ["8080:80"]
     depends_on: [api]
     networks: [orderflow]
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    container_name: orderflow-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [orderflow]
+
 volumes:
   postgres_data:
+  prometheus_data:
+
 networks:
   orderflow:
     driver: bridge
