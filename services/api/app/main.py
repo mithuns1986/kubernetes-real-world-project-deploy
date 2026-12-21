@@ -345,6 +345,11 @@ def update_order_status(order_id: int, update: OrderStatusUpdate):
         return {"id": row[0], "status": row[1]}
     except HTTPException:
         raise
+    except (PoolTimeout, TooManyRequests):
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection pool is busy; retry shortly.",
+        )
     except Exception:
         raise HTTPException(status_code=503, detail="Could not update order")
 
