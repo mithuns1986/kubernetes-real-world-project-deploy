@@ -25,6 +25,20 @@ spec:
                 secretKeyRef:
                   name: orderflow-db
                   key: DATABASE_URL
+            # Example bounded pool settings: 2 replicas x 5 max = 10 API connections.
+            # Recalculate this budget if replicas or Uvicorn workers increase.
+            - name: DB_POOL_MIN_SIZE
+              value: "2"
+            - name: DB_POOL_MAX_SIZE
+              value: "5"
+            - name: DB_POOL_TIMEOUT_SECONDS
+              value: "0.25"
+            - name: DB_POOL_MAX_WAITING
+              value: "20"
+            - name: DB_POOL_STARTUP_TIMEOUT_SECONDS
+              value: "10"
+            - name: ENABLE_LAB_ENDPOINTS
+              value: "false"
           readinessProbe:
             httpGet:
               path: /health/ready
