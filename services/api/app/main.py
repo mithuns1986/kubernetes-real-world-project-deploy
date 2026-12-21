@@ -5,9 +5,16 @@ from decimal import Decimal
 from typing import Literal
 
 import psycopg
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import (
+    CONTENT_TYPE_LATEST,
+    Counter,
+    Gauge,
+    Histogram,
+    generate_latest,
+)
+from psycopg_pool import ConnectionPool, PoolTimeout, TooManyRequests
 from pydantic import BaseModel, Field
 
 DATABASE_URL = os.getenv(
@@ -15,7 +22,38 @@ DATABASE_URL = os.getenv(
     "postgresql://orderflow:local-only-change-me@localhost:5432/orderflow",
 )
 
-# Use route templates instead of raw URLs to avoid unbounded label cardinality.
+DB_POOL_MIN_SIZE = int(os.getenv("DB_POOL_MIN_SIZE", "2"))
+DB_POOL_MAX_SIZE = int(os.getenv("DB_POOL_MAX_SIZE", "5"))
+DB_POOL_TIMEOUT_SECONDS = float(os.getenv("DB_POOL_TIMEOUT_SECONDS", "1.0"))
+DB_POOL_MAX_WAITING = int(os.getenv("DB_POOL_MAX_WAITING", "20"))
+DB_POOL_STARTUP_TIMEOUT_SECONDS = float(
+    os.getenv("DB_POOL_STARTUP_TIMEOUT_SECONDS", "10")
+)
+ENABLE_LAB_ENDPOINTS = os.getenv("ENABLE_LAB_ENDPOINTS", "false").lower() == "true"
+
+if DB_POOL_MIN_SIZE < 1:
+    raise ValueError("DB_POOL_MIN_SIZE must be at least 1")
+if DB_POOL_MAX_SIZE < DB_POOL_MIN_SIZE:
+    raise ValueError("DB_POOL_MAX_SIZE must be greater than or equal to DB_POOL_MIN_SIZE")
+if DB_POOL_TIMEOUT_SECONDS <= 0:
+    raise ValueError("DB_POOL_TIMEOUT_SECONDS must be greater than 0")
+if DB_POOL_MAX_WAITING < 1:
+    raise ValueError("DB_POOL_MAX_WAITING must be at least 1")
+
+# One pool is created per API process. In a multi-worker or multi-replica
+# deployment, calculate the aggregate maximum across every process/pod.
+DB_POOL = ConnectionPool(
+    conninfo=DATABASE_URL,
+    min_size=DB_POOL_MIN_SIZE,
+    max_size=DB_POOL_MAX_SIZE,
+    timeout=DB_POOL_TIMEOUT_SECONDS,
+    max_waiting=DB_POOL_MAX_WAITING,
+    kwargs={"connect_timeout": 3},
+    open=False,
+    name="orderflow-api",
+)
+
+# HTTP-level metrics. Route templates avoid high-cardinality order ID labels.
 HTTP_REQUESTS_TOTAL = Counter(
     "http_requests_total",
     "Total number of HTTP requests handled by the OrderFlow API.",
@@ -51,6 +89,37 @@ DB_OPERATION_ERRORS_TOTAL = Counter(
     ("operation",),
 )
 
+DB_POOL_SIZE = Gauge(
+    "db_pool_size",
+    "Number of connections currently managed by the application pool.",
+)
+DB_POOL_MAX_SIZE = Gauge(
+    "db_pool_max_size",
+    "Configured maximum number of connections in the application pool.",
+)
+DB_POOL_AVAILABLE_CONNECTIONS = Gauge(
+    "db_pool_available_connections",
+    "Number of idle connections currently available in the application pool.",
+)
+DB_POOL_IN_USE_CONNECTIONS = Gauge(
+    "db_pool_in_use_connections",
+    "Estimated connections currently checked out by application operations.",
+)
+DB_POOL_WAITING_REQUESTS = Gauge(
+    "db_pool_waiting_requests",
+    "Number of application requests currently waiting for a database connection.",
+)
+DB_POOL_ACQUIRE_DURATION_SECONDS = Histogram(
+    "db_pool_acquire_duration_seconds",
+    "Time spent waiting to acquire a PostgreSQL connection from the application pool.",
+    buckets=(0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0),
+)
+DB_POOL_ACQUIRE_ERRORS_TOTAL = Counter(
+    "db_pool_acquire_errors_total",
+    "Failed attempts to acquire a PostgreSQL connection from the application pool.",
+    ("reason",),
+)
+
 
 class OrderCreate(BaseModel):
     customer_name: str = Field(min_length=2, max_length=120)
@@ -63,8 +132,24 @@ class OrderStatusUpdate(BaseModel):
     status: Literal["PENDING", "PROCESSING", "SHIPPED", "CANCELLED"]
 
 
+@contextmanager
 def get_connection():
-    return psycopg.connect(DATABASE_URL, connect_timeout=3)
+    """Borrow one connection and always return it to the shared process pool."""
+    started_at = time.perf_counter()
+    try:
+        with DB_POOL.connection(timeout=DB_POOL_TIMEOUT_SECONDS) as conn:
+            DB_POOL_ACQUIRE_DURATION_SECONDS.observe(
+                time.perf_counter() - started_at
+            )
+            yield conn
+    except PoolTimeout:
+        DB_POOL_ACQUIRE_DURATION_SECONDS.observe(time.perf_counter() - started_at)
+        DB_POOL_ACQUIRE_ERRORS_TOTAL.labels(reason="timeout").inc()
+        raise
+    except TooManyRequests:
+        DB_POOL_ACQUIRE_DURATION_SECONDS.observe(time.perf_counter() - started_at)
+        DB_POOL_ACQUIRE_ERRORS_TOTAL.labels(reason="queue_full").inc()
+        raise
 
 
 @contextmanager
@@ -82,15 +167,33 @@ def measure_db_operation(operation: str):
         )
 
 
+def refresh_db_pool_metrics():
+    """Copy the pool's point-in-time stats into Prometheus gauges."""
+    stats = DB_POOL.get_stats()
+    pool_size = stats.get("pool_size", 0)
+    pool_available = stats.get("pool_available", 0)
+
+    DB_POOL_SIZE.set(pool_size)
+    DB_POOL_MAX_SIZE.set(DB_POOL_MAX_SIZE)
+    DB_POOL_AVAILABLE_CONNECTIONS.set(pool_available)
+    DB_POOL_IN_USE_CONNECTIONS.set(max(pool_size - pool_available, 0))
+    DB_POOL_WAITING_REQUESTS.set(stats.get("requests_waiting", 0))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    yield
+    # Fail startup if the configured minimum pool cannot connect to PostgreSQL.
+    DB_POOL.open(wait=True, timeout=DB_POOL_STARTUP_TIMEOUT_SECONDS)
+    try:
+        yield
+    finally:
+        DB_POOL.close()
 
 
 app = FastAPI(
     title="OrderFlow API",
-    version="1.1.0",
-    description="Cloud-native order management API with Prometheus instrumentation.",
+    version="1.2.0",
+    description="Cloud-native order management API with Prometheus and database-pool instrumentation.",
     lifespan=lifespan,
 )
 
@@ -140,6 +243,8 @@ def health():
 
 @app.get("/health/live", tags=["health"])
 def liveness():
+    # Liveness deliberately does not depend on PostgreSQL. A DB outage should
+    # not cause Kubernetes to restart every API process.
     return {"status": "alive"}
 
 
@@ -233,7 +338,34 @@ def update_order_status(order_id: int, update: OrderStatusUpdate):
         raise HTTPException(status_code=503, detail="Could not update order")
 
 
+@app.post("/_lab/db/hold", include_in_schema=False)
+def hold_db_connection_for_lab(
+    seconds: float = Query(default=3.0, ge=0.1, le=10.0),
+):
+    """Local-only lab endpoint that deliberately holds a DB connection.
+
+    Keep ENABLE_LAB_ENDPOINTS=false in staging and production. This endpoint
+    exists only to demonstrate pool queueing and acquisition timeouts.
+    """
+    if not ENABLE_LAB_ENDPOINTS:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    try:
+        with measure_db_operation("lab_hold"):
+            with get_connection() as conn:
+                conn.execute("SELECT pg_sleep(%s)", (seconds,))
+        return {"status": "released", "held_seconds": seconds}
+    except (PoolTimeout, TooManyRequests):
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection pool is saturated; acquisition timed out.",
+        )
+    except Exception:
+        raise HTTPException(status_code=503, detail="Lab database hold failed")
+
+
 @app.get("/metrics", include_in_schema=False)
 def metrics():
-    """Expose Prometheus metrics in the Prometheus text exposition format."""
+    """Expose application and database-pool metrics to Prometheus."""
+    refresh_db_pool_metrics()
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
