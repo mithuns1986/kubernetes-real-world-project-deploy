@@ -198,3 +198,17 @@ sum by (reason) (
 
 - Psycopg connection pools: https://www.psycopg.org/psycopg3/docs/advanced/pool.html
 - Psycopg pool API and statistics: https://www.psycopg.org/psycopg3/docs/api/pool.html
+
+
+## Kubernetes example configuration
+
+The current base Deployment has two API replicas and one Uvicorn process per container. Its example environment settings use:
+- Pool minimum: 2 per API process
+- Pool maximum: 5 per API process
+- Connection acquisition timeout: 250 ms
+- Maximum queued requests: 20 per API process
+- Lab endpoint: explicitly false
+
+At the current two-replica, one-process-per-container setup, the API can use up to 10 PostgreSQL connections. If you scale to four replicas, the potential maximum becomes 20. If you add multiple Uvicorn workers, multiply again by the number of workers in each pod.
+
+The 250 ms Kubernetes acquisition timeout is an example chosen to avoid allowing pool queueing to consume most of the proposed 300 ms request-latency objective. It still needs load-test validation and should be tuned against the actual database and customer SLO.
