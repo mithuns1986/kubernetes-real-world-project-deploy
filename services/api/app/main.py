@@ -285,6 +285,11 @@ def list_orders():
             }
             for row in rows
         ]
+    except (PoolTimeout, TooManyRequests):
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection pool is busy; retry shortly.",
+        )
     except Exception:
         raise HTTPException(status_code=503, detail="Order store unavailable")
 
@@ -313,6 +318,12 @@ def create_order(order: OrderCreate):
             "status": row[5],
             "created_at": row[6].isoformat(),
         }
+    except (PoolTimeout, TooManyRequests):
+        ORDERS_FAILED_TOTAL.inc()
+        raise HTTPException(
+            status_code=503,
+            detail="Database connection pool is busy; retry shortly.",
+        )
     except Exception:
         ORDERS_FAILED_TOTAL.inc()
         raise HTTPException(status_code=503, detail="Could not create order")
