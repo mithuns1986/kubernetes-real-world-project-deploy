@@ -23,7 +23,7 @@ DATABASE_URL = os.getenv(
 )
 
 DB_POOL_MIN_SIZE = int(os.getenv("DB_POOL_MIN_SIZE", "2"))
-DB_POOL_MAX_SIZE = int(os.getenv("DB_POOL_MAX_SIZE", "5"))
+DB_POOL_MAX_SIZE_LIMIT = int(os.getenv("DB_POOL_MAX_SIZE", "5"))
 DB_POOL_TIMEOUT_SECONDS = float(os.getenv("DB_POOL_TIMEOUT_SECONDS", "1.0"))
 DB_POOL_MAX_WAITING = int(os.getenv("DB_POOL_MAX_WAITING", "20"))
 DB_POOL_STARTUP_TIMEOUT_SECONDS = float(
@@ -33,7 +33,7 @@ ENABLE_LAB_ENDPOINTS = os.getenv("ENABLE_LAB_ENDPOINTS", "false").lower() == "tr
 
 if DB_POOL_MIN_SIZE < 1:
     raise ValueError("DB_POOL_MIN_SIZE must be at least 1")
-if DB_POOL_MAX_SIZE < DB_POOL_MIN_SIZE:
+if DB_POOL_MAX_SIZE_LIMIT < DB_POOL_MIN_SIZE:
     raise ValueError("DB_POOL_MAX_SIZE must be greater than or equal to DB_POOL_MIN_SIZE")
 if DB_POOL_TIMEOUT_SECONDS <= 0:
     raise ValueError("DB_POOL_TIMEOUT_SECONDS must be greater than 0")
@@ -45,7 +45,7 @@ if DB_POOL_MAX_WAITING < 1:
 DB_POOL = ConnectionPool(
     conninfo=DATABASE_URL,
     min_size=DB_POOL_MIN_SIZE,
-    max_size=DB_POOL_MAX_SIZE,
+    max_size=DB_POOL_MAX_SIZE_LIMIT,
     timeout=DB_POOL_TIMEOUT_SECONDS,
     max_waiting=DB_POOL_MAX_WAITING,
     kwargs={"connect_timeout": 3},
@@ -174,7 +174,7 @@ def refresh_db_pool_metrics():
     pool_available = stats.get("pool_available", 0)
 
     DB_POOL_SIZE.set(pool_size)
-    DB_POOL_MAX_SIZE.set(DB_POOL_MAX_SIZE)
+    DB_POOL_MAX_SIZE.set(DB_POOL_MAX_SIZE_LIMIT)
     DB_POOL_AVAILABLE_CONNECTIONS.set(pool_available)
     DB_POOL_IN_USE_CONNECTIONS.set(max(pool_size - pool_available, 0))
     DB_POOL_WAITING_REQUESTS.set(stats.get("requests_waiting", 0))
