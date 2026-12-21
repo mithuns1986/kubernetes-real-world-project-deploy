@@ -194,3 +194,21 @@ sum(rate(http_requests_total{
 ~~~
 
 The API request-rate panel excludes /health routes so container liveness/readiness probes do not inflate user traffic. The availability panel is a short five-minute operational view; a 30-day SLO should be evaluated using an appropriate long-window recording rule or durable query, not by reading this five-minute panel.
+
+
+## PostgreSQL connection-pool observability
+
+The API now uses a bounded Psycopg ConnectionPool. See [DB_CONNECTION_POOL.md](DB_CONNECTION_POOL.md) for configuration, capacity planning and a controlled local saturation exercise.
+
+Pool metrics:
+- db_pool_size, db_pool_max_size
+- db_pool_available_connections, db_pool_in_use_connections
+- db_pool_waiting_requests
+- db_pool_acquire_duration_seconds
+- db_pool_acquire_errors_total
+
+The Grafana dashboard includes pool utilization, in-use connections, waiters, available connections, acquisition P95 and acquisition errors.
+
+The local lab defaults are 2 minimum and 5 maximum connections per API process, a one-second acquisition timeout and a queue limit of 20. These are controlled exercise settings, not production sizing advice. Multiply max pool size by every API process across replicas and workers before comparing it with the database's global connection capacity.
+
+The deliberately slow POST /_lab/db/hold endpoint is disabled unless ENABLE_LAB_ENDPOINTS=true is explicitly set. Use it only on the local machine and turn it off immediately after the test. Never enable it in staging or production.
