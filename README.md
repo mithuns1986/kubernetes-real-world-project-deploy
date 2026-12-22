@@ -31,7 +31,7 @@ For local development, Docker Compose runs the frontend, API and PostgreSQL. On 
 
 ## Local observability
 
-The local Compose stack includes dedicated Prometheus and Grafana services. API metrics are exposed at `http://localhost:8000/metrics`, Prometheus is available at `http://localhost:9091`, and the pre-provisioned Grafana dashboard is available at `http://localhost:3001`. See [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) for the dashboard and [docs/DB_CONNECTION_POOL.md](docs/DB_CONNECTION_POOL.md) for pool configuration, capacity planning and the controlled saturation lab.
+The local Compose stack includes dedicated Prometheus and Grafana services. API metrics are exposed at `http://localhost:8000/metrics`, Prometheus is available at `http://localhost:9091`, and the pre-provisioned Grafana dashboard is available at `http://localhost:3001`. See [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) for the dashboard, [docs/DB_CONNECTION_POOL.md](docs/DB_CONNECTION_POOL.md) for pool configuration, capacity planning and the controlled saturation lab, and [docs/ALERTING.md](docs/ALERTING.md) for Prometheus alert rules and validation.
 
 ## Repository status
 
