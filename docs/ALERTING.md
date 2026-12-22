@@ -6,7 +6,7 @@ This lab adds Prometheus alert rules for the API database pool and customer-faci
 
 | Alert | Condition | Hold time | Purpose |
 |---|---|---:|---|
-| OrderFlowDBPoolSaturation | At least 80% pool utilization and one or more waiting requests | 5s | Detect active connection-pool pressure |
+| OrderFlowDBPoolSaturation | At least 80% pool utilization | 5s | Detect sustained connection-pool pressure |
 | OrderFlowDBPoolAcquisitionErrors | At least one acquisition error in the preceding minute | 10s | Detect failed connection borrowing |
 | OrderFlowAPIHigh5xxRate | More than 2% 5xx responses on API routes over 5 minutes | 5m | Detect sustained server-side failures |
 | OrderFlowAPIP95LatencyHigh | API P95 above 300ms over 5 minutes | 5m | Detect sustained latency regression |
@@ -56,7 +56,7 @@ docker compose up -d --force-recreate api
 python .\tests\load\saturate_db_pool.py --requests 15 --concurrency 15 --hold-seconds 10
 ~~~
 
-The lab endpoint holds database connections temporarily. The requests that cannot acquire a connection should increment `db_pool_acquire_errors_total`. The saturation alert may show pending/firing while the pool is full and requests are waiting. The acquisition-error alert should fire after Prometheus observes the failed acquisitions and its 10-second hold time elapses.
+The lab endpoint temporarily holds database connections. Requests that cannot acquire a connection should increment `db_pool_acquire_errors_total`. The pool-utilization alert should become pending/firing while the pool remains at or above 80% utilization. The acquisition-error alert should fire after Prometheus observes failed acquisitions and its 10-second hold time elapses.
 
 4. Refresh http://localhost:9091/alerts. Inspect each alert's state and expression. In Grafana, correlate it with pool utilization, in-use connections, waiting requests and acquisition errors.
 
